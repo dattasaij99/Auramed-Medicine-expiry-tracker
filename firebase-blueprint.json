@@ -1,0 +1,125 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user profile and expiry alert preferences stored under the authenticated user's UID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID matching document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name (1-100 chars)."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Optional user email address (max 200 chars), strictly private to owner."
+        },
+        "notificationsEnabled": {
+          "type": "boolean",
+          "description": "Whether expiry alert notifications are enabled."
+        },
+        "alertDaysPrior": {
+          "type": "integer",
+          "description": "Days before expiry to alert user (1-180, default 30)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp; client submits FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp; client submits FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "notificationsEnabled",
+        "alertDaysPrior",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Medicine": {
+      "title": "Medicine",
+      "description": "Tracked medicine entry belonging to a specific user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase user UID matching parent path wildcard."
+        },
+        "name": {
+          "type": "string",
+          "description": "Medicine name (1-120 chars)."
+        },
+        "usage": {
+          "type": "string",
+          "description": "Medicine usage or purpose (1-500 chars)."
+        },
+        "dosage": {
+          "type": "string",
+          "description": "Dosage instructions (1-300 chars)."
+        },
+        "expiryDateMillis": {
+          "type": "integer",
+          "description": "Expiry date as UTC midnight epoch milliseconds (0 to 4102444800000)."
+        },
+        "tabletsLeft": {
+          "type": "integer",
+          "description": "Number of tablets or doses left (0 to 100000)."
+        },
+        "form": {
+          "type": "string",
+          "enum": ["TABLET", "CAPSULE", "LIQUID", "DROPS", "INJECTION", "CREAM", "OTHER"],
+          "description": "Medication form factor for icon display."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional additional storage or prescription notes (max 500 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp; client submits FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp; client submits FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "usage",
+        "dosage",
+        "expiryDateMillis",
+        "tabletsLeft",
+        "form",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user account metadata and notification preferences."
+    },
+    "/users/{userId}/medicines/{medicineId}": {
+      "schema": {
+        "$ref": "#/entities/Medicine"
+      },
+      "description": "Personal medicine inventory entries isolated per authenticated user."
+    }
+  }
+}

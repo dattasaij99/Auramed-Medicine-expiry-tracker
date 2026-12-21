@@ -1,0 +1,6 @@
+{
+  "name": "Auramed",
+  "description": "Luxury medicine expiry tracker with cloud sync, dosage notes, tablet counts, and expiry alerts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Auramed</string>
+    <string name="brand_tagline">Private Apothecary Vault</string>
+    <string name="tab_expired">Expired</string>
+    <string name="tab_expiring">Expiring Soon</string>
+    <string name="tab_in_stock">Medicines Left</string>
+    <string name="search_placeholder">Search medicines, usage, dosage…</string>
+    <string name="fab_add_medicine">Add Medicine</string>
+    <string name="action_sign_in_google">Continue with Google</string>
+    <string name="action_register_google">Create Vault with Google</string>
+    <string name="notification_channel_name">Expiry Alerts</string>
+    <string name="notification_channel_desc">Alerts for medicines expiring soon or already expired.</string>
+    <string name="refill_channel_name">Refill Alerts</string>
+    <string name="refill_channel_desc">Alerts when a medicine falls below a 5-day supply based on dosage.</string>
+    <string name="auth_mode_login">Sign In</string>
+    <string name="auth_mode_register">Register</string>
+    <string name="section_current_selection">Current Selection</string>
+    <string name="section_all_medicines">All Medicines</string>
+    <string name="empty_vault_title">Your vault awaits</string>
+    <string name="empty_vault_subtitle">Tap Add Medicine to catalog your prescriptions with expiry alerts and dosage notes.</string>
+</resources>

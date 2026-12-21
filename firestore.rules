@@ -1,0 +1,105 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             data.notificationsEnabled is bool &&
+             data.alertDaysPrior is int && data.alertDaysPrior >= 1 && data.alertDaysPrior <= 180 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMedicineForm(form) {
+      return form in ['TABLET', 'CAPSULE', 'LIQUID', 'DROPS', 'INJECTION', 'CREAM', 'OTHER'];
+    }
+
+    function isValidMedicine(data, ownerUid) {
+      return data.userId is string && data.userId == ownerUid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.usage is string && data.usage.size() >= 1 && data.usage.size() <= 500 &&
+             data.dosage is string && data.dosage.size() >= 1 && data.dosage.size() <= 300 &&
+             data.expiryDateMillis is int && data.expiryDateMillis >= 0 && data.expiryDateMillis <= 4102444800000 &&
+             data.tabletsLeft is int && data.tabletsLeft >= 0 && data.tabletsLeft <= 100000 &&
+             data.form is string && isValidMedicineForm(data.form) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Private User Profiles (contains optional PII email) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'notificationsEnabled', 'alertDaysPrior', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'notificationsEnabled', 'alertDaysPrior', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'notificationsEnabled', 'alertDaysPrior', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- User-Scoped Medicine Inventory Subcollection ---
+      match /medicines/{medicineId} {
+        allow get: if isOwner(userId) && isValidId(medicineId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(medicineId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'usage', 'dosage', 'expiryDateMillis', 'tabletsLeft', 'form', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'usage', 'dosage', 'expiryDateMillis', 'tabletsLeft', 'form', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidMedicine(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(medicineId) &&
+                         isValidMedicine(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'usage', 'dosage', 'expiryDateMillis', 'tabletsLeft', 'form', 'notes', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['tabletsLeft', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(medicineId);
+      }
+    }
+  }
+}
