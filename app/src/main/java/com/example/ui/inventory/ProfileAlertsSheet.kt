@@ -78,7 +78,7 @@ fun ProfileAlertsSheet(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = displayName.ifBlank { "Auramed Member" },
+                    text = displayName.ifBlank { "AuraMed Member" },
                     style = MaterialTheme.typography.headlineMedium,
                     color = IvoryText
                 )

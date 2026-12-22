@@ -2,37 +2,37 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Obsidian Dark Foundation
-val ObsidianVoid = Color(0xFF0B0B0F)
-val ObsidianSurface = Color(0xFF13131A)
-val ObsidianElevated = Color(0xFF1A1A23)
-val ObsidianCardHigh = Color(0xFF23232F)
-val ObsidianBorder = Color(0xFF2C2C3A)
+// Charcoal Black Foundation (#171923 anchor)
+val ObsidianVoid = Color(0xFF171923)
+val ObsidianSurface = Color(0xFF1F2230)
+val ObsidianElevated = Color(0xFF262A3B)
+val ObsidianCardHigh = Color(0xFF2E3247)
+val ObsidianBorder = Color(0xFF3A3F57)
 
-// Royal & Champagne Gold Accents
-val ChampagneGold = Color(0xFFD4AF37)
-val LuminousGold = Color(0xFFECD27A)
-val SoftGold = Color(0xFFF5E6B3)
-val BurnishedGold = Color(0xFF9C7B1E)
-val GoldTintContainer = Color(0xFF272112)
-val GoldHairline = Color(0x55D4AF37)
+// Royal Lavender Accents (#8B7CF6 anchor)
+val ChampagneGold = Color(0xFF8B7CF6)
+val LuminousGold = Color(0xFFB4A9FB)
+val SoftGold = Color(0xFFDCD6FE)
+val BurnishedGold = Color(0xFF6A5AD6)
+val GoldTintContainer = Color(0xFF282542)
+val GoldHairline = Color(0x668B7CF6)
 
-// Luxury Neutrals
-val IvoryText = Color(0xFFF6F1E7)
-val ChampagneMuted = Color(0xFFB9B1A1)
-val SlateMuted = Color(0xFF7D776C)
+// Crisp Charcoal & Lavender Neutrals
+val IvoryText = Color(0xFFF3F2FA)
+val ChampagneMuted = Color(0xFFB4B6C9)
+val SlateMuted = Color(0xFF8285A0)
 
-// Semantic Status Tones (harmonized for dark luxury)
-val CrimsonExpired = Color(0xFFE56B7A)
-val CrimsonContainer = Color(0xFF2C1418)
-val CrimsonBorder = Color(0x66E56B7A)
+// Semantic Status Tones (harmonized for Charcoal Black #171923)
+val CrimsonExpired = Color(0xFFF47B92)
+val CrimsonContainer = Color(0xFF341F2C)
+val CrimsonBorder = Color(0x66F47B92)
 
-val AmberExpiring = Color(0xFFF2B94B)
-val AmberContainer = Color(0xFF2B2010)
-val AmberBorder = Color(0x66F2B94B)
+val AmberExpiring = Color(0xFFC5BBFF)
+val AmberContainer = Color(0xFF2B254A)
+val AmberBorder = Color(0x73C5BBFF)
 
-val EmeraldSafe = Color(0xFF56C596)
-val EmeraldContainer = Color(0xFF11261E)
-val EmeraldBorder = Color(0x6656C596)
+val EmeraldSafe = Color(0xFF5AD1A8)
+val EmeraldContainer = Color(0xFF1B3330)
+val EmeraldBorder = Color(0x665AD1A8)
 
-val ObsidianOnGold = Color(0xFF121008)
+val ObsidianOnGold = Color(0xFF100E1F)

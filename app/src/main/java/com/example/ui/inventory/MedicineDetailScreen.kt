@@ -1,5 +1,6 @@
 package com.example.ui.inventory
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -21,15 +22,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -92,7 +95,8 @@ fun MedicineDetailScreen(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onAdjustTablets: (Long) -> Unit,
-    onNotifyMessage: (String) -> Unit
+    onNotifyMessage: (String) -> Unit,
+    onRequestNotificationPermission: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -259,13 +263,20 @@ fun MedicineDetailScreen(
                             )
                             TextButton(
                                 onClick = {
-                                    val sent = ExpiryNotificationHelper.postMedicineReminder(
-                                        context, medicine, alertDaysPrior
-                                    )
-                                    onNotifyMessage(
-                                        if (sent) "Alert notification sent for ${medicine.name}."
-                                        else "Enable notification permission to push reminders."
-                                    )
+                                    if (!ExpiryNotificationHelper.hasNotificationPermission(context) &&
+                                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        onRequestNotificationPermission != null
+                                    ) {
+                                        onRequestNotificationPermission()
+                                    } else {
+                                        val sent = ExpiryNotificationHelper.postMedicineReminder(
+                                            context, medicine, alertDaysPrior
+                                        )
+                                        onNotifyMessage(
+                                            if (sent) "Alert notification sent for ${medicine.name}."
+                                            else "Enable notification permission to push reminders."
+                                        )
+                                    }
                                 }
                             ) {
                                 Icon(
@@ -449,13 +460,20 @@ fun MedicineDetailScreen(
                             if (refillInfo.needsRefill) {
                                 TextButton(
                                     onClick = {
-                                        val sent = ExpiryNotificationHelper.postRefillReminder(
-                                            context, medicine, refillInfo
-                                        )
-                                        onNotifyMessage(
-                                            if (sent) "Refill notification sent for ${medicine.name}."
-                                            else "Enable notification permission to push refill alerts."
-                                        )
+                                        if (!ExpiryNotificationHelper.hasNotificationPermission(context) &&
+                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            onRequestNotificationPermission != null
+                                        ) {
+                                            onRequestNotificationPermission()
+                                        } else {
+                                            val sent = ExpiryNotificationHelper.postRefillReminder(
+                                                context, medicine, refillInfo
+                                            )
+                                            onNotifyMessage(
+                                                if (sent) "Refill notification sent for ${medicine.name}."
+                                                else "Enable notification permission to push refill alerts."
+                                            )
+                                        }
                                     }
                                 ) {
                                     Icon(
@@ -493,9 +511,23 @@ fun MedicineDetailScreen(
                     label = "Dosage Instructions",
                     value = medicine.dosage
                 )
+                if (medicine.batchNumber.isNotBlank()) {
+                    DossierInfoCard(
+                        icon = Icons.Outlined.QrCode2,
+                        label = "Batch Number",
+                        value = medicine.batchNumber
+                    )
+                }
+                if (medicine.manufacturer.isNotBlank()) {
+                    DossierInfoCard(
+                        icon = Icons.Outlined.Business,
+                        label = "Manufacturer",
+                        value = medicine.manufacturer
+                    )
+                }
                 if (medicine.notes.isNotBlank()) {
                     DossierInfoCard(
-                        icon = Icons.Outlined.StickyNote2,
+                        icon = Icons.AutoMirrored.Outlined.StickyNote2,
                         label = "Notes",
                         value = medicine.notes
                     )

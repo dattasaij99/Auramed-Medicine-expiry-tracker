@@ -53,6 +53,8 @@ service cloud.firestore {
              data.tabletsLeft is int && data.tabletsLeft >= 0 && data.tabletsLeft <= 100000 &&
              data.form is string && isValidMedicineForm(data.form) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             (!('batchNumber' in data) || (data.batchNumber is string && data.batchNumber.size() <= 120)) &&
+             (!('manufacturer' in data) || (data.manufacturer is string && data.manufacturer.size() <= 160)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -85,7 +87,7 @@ service cloud.firestore {
         allow create: if isOwner(userId) &&
                          isValidId(medicineId) &&
                          incoming().keys().hasAll(['userId', 'name', 'usage', 'dosage', 'expiryDateMillis', 'tabletsLeft', 'form', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'name', 'usage', 'dosage', 'expiryDateMillis', 'tabletsLeft', 'form', 'notes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'usage', 'dosage', 'expiryDateMillis', 'tabletsLeft', 'form', 'notes', 'batchNumber', 'manufacturer', 'createdAt', 'updatedAt']) &&
                          isValidMedicine(incoming(), userId);
 
         allow update: if isOwner(userId) &&
@@ -94,8 +96,9 @@ service cloud.firestore {
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
                          (
-                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'usage', 'dosage', 'expiryDateMillis', 'tabletsLeft', 'form', 'notes', 'updatedAt']) ||
-                           incoming().diff(existing()).affectedKeys().hasOnly(['tabletsLeft', 'updatedAt'])
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'usage', 'dosage', 'expiryDateMillis', 'tabletsLeft', 'form', 'notes', 'batchNumber', 'manufacturer', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['tabletsLeft', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['form', 'updatedAt'])
                          );
 
         allow delete: if isOwner(userId) && isValidId(medicineId);

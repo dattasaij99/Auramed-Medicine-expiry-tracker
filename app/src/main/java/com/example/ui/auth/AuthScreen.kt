@@ -57,11 +57,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import kotlinx.coroutines.delay
 import com.example.R
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
@@ -85,7 +89,8 @@ private enum class AuthMode { LOGIN, REGISTER }
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    isLaunchOverlayActive: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -96,9 +101,10 @@ fun AuthScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var autoSignInAttempted by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        if (!autoSignInAttempted) {
+    LaunchedEffect(isLaunchOverlayActive) {
+        if (!isLaunchOverlayActive && !autoSignInAttempted) {
             autoSignInAttempted = true
+            delay(250L)
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
@@ -114,25 +120,28 @@ fun AuthScreen(
             .fillMaxSize()
             .background(ObsidianVoid)
     ) {
-        // Atmospheric editorial background artwork
+        // Charcoal Black & Royal Lavender apothecary vault backdrop
         Image(
-            painter = painterResource(id = R.drawable.img_auth_hero_1797870636874),
+            painter = painterResource(id = R.drawable.img_login_apothecary_v2),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
-            alpha = 0.72f
+            alpha = 0.95f
         )
 
-        // Deep obsidian gradient overlay for impeccable text legibility
+        // Charcoal Black gradient scrim keeping top wordmark & bottom auth card razor-sharp
+        // while letting the glowing lavender arch & apothecary bottles shine through
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to ObsidianVoid.copy(alpha = 0.88f),
-                        0.32f to ObsidianVoid.copy(alpha = 0.40f),
-                        0.58f to ObsidianVoid.copy(alpha = 0.84f),
-                        1.0f to ObsidianVoid.copy(alpha = 0.99f)
+                        0.0f to ObsidianVoid.copy(alpha = 0.86f),
+                        0.26f to ObsidianVoid.copy(alpha = 0.42f),
+                        0.45f to ObsidianVoid.copy(alpha = 0.14f),
+                        0.66f to ObsidianVoid.copy(alpha = 0.62f),
+                        0.82f to ObsidianVoid.copy(alpha = 0.92f),
+                        1.0f to ObsidianVoid.copy(alpha = 0.98f)
                     )
                 )
         )
@@ -147,7 +156,57 @@ fun AuthScreen(
                 .align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
+
+            // AuraMed icon emblem matching the lifted launch logo
+            Box(
+                modifier = Modifier
+                    .size(58.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(ObsidianVoid)
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                LuminousGold.copy(alpha = 0.65f),
+                                ChampagneGold.copy(alpha = 0.25f)
+                            )
+                        ),
+                        shape = RoundedCornerShape(16.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.auramed_logo_lavender),
+                    contentDescription = "AuraMed logo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            val balancedBrand = remember {
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = IvoryText, fontWeight = FontWeight.Light)) {
+                        append("Aura")
+                    }
+                    withStyle(SpanStyle(color = ChampagneGold, fontWeight = FontWeight.SemiBold)) {
+                        append("Med")
+                    }
+                }
+            }
+
+            Text(
+                text = balancedBrand,
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontSize = 36.sp,
+                    letterSpacing = 1.2.sp
+                ),
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(Modifier.height(8.dp))
 
             // Subtle luxury crest badge
             Surface(
@@ -156,7 +215,7 @@ fun AuthScreen(
                 border = BorderStroke(1.dp, GoldHairline)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -164,29 +223,18 @@ fun AuthScreen(
                         imageVector = Icons.Outlined.VerifiedUser,
                         contentDescription = null,
                         tint = LuminousGold,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = stringResource(R.string.brand_tagline).uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         color = LuminousGold,
-                        letterSpacing = 1.6.sp
+                        letterSpacing = 1.4.sp
                     )
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-
-            Text(
-                text = "AURAMED",
-                style = MaterialTheme.typography.displayLarge.copy(
-                    brush = Brush.linearGradient(listOf(ChampagneGold, LuminousGold, ChampagneGold)),
-                    letterSpacing = 5.sp
-                ),
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
 
             Text(
                 text = "Precision expiry tracking for every prescription in your sanctuary.",
@@ -258,7 +306,7 @@ fun AuthScreen(
 
                     Text(
                         text = if (authMode == AuthMode.LOGIN) {
-                            "Sign in once — Auramed remembers your session securely across visits."
+                            "Sign in once — AuraMed remembers your session securely across visits."
                         } else {
                             "Register your private inventory under your Google account so every medicine stays safely synced."
                         },

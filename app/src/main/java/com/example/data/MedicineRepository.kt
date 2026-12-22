@@ -10,6 +10,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -18,11 +19,24 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MedicineRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val isOnlineProvider: () -> Boolean = { true }
 ) {
+    private suspend fun <T> com.google.android.gms.tasks.Task<T>.awaitWriteOfflineSafe() {
+        if (isOnlineProvider()) {
+            // Wait briefly for server confirmation; if network stalls, local disk cache
+            // already holds the write and Firestore auto-syncs once connectivity stabilizes.
+            withTimeoutOrNull(WRITE_ACK_TIMEOUT_MS) {
+                await()
+            }
+        }
+        // When offline, Firestore persists mutations immediately into the local cache
+        // and delivers them straight to active snapshots() observers.
+    }
     private fun requireUserId(): String {
         val uid = auth.currentUser?.uid
         if (uid.isNullOrBlank()) {
@@ -100,10 +114,15 @@ class MedicineRepository(
             val uid = requireUserId()
             val ref = profileDocument(uid)
             docPath = ref.path
-            val snapshot = ref.get().await()
-            if (!snapshot.exists()) {
-                val safeName = displayName.trim().ifBlank { "Auramed Member" }.take(100)
-                val payload = buildMap<String, Any?> {
+            val snapshot = if (isOnlineProvider()) {
+                withTimeoutOrNull(READ_TIMEOUT_MS) { ref.get().await() }
+                    ?: runCatching { ref.get(Source.CACHE).await() }.getOrNull()
+            } else {
+                runCatching { ref.get(Source.CACHE).await() }.getOrNull()
+            }
+            if (snapshot != null && !snapshot.exists()) {
+                val safeName = displayName.trim().ifBlank { "AuraMed Member" }.take(100)
+                val payload = buildMap<String, Any> {
                     put("userId", uid)
                     put("displayName", safeName)
                     if (!email.isNullOrBlank()) {
@@ -113,8 +132,8 @@ class MedicineRepository(
                     put("alertDaysPrior", Medicine.DEFAULT_ALERT_DAYS_PRIOR.toLong())
                     put("createdAt", FieldValue.serverTimestamp())
                     put("updatedAt", FieldValue.serverTimestamp())
-                }.filterValues { it != null } as Map<String, Any>
-                ref.set(payload).await()
+                }
+                ref.set(payload).awaitWriteOfflineSafe()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -135,13 +154,36 @@ class MedicineRepository(
             val clampedDays = alertDaysPrior.coerceIn(1, 180).toLong()
             val ref = profileDocument(uid)
             docPath = ref.path
-            ref.update(
-                mapOf(
-                    "notificationsEnabled" to notificationsEnabled,
-                    "alertDaysPrior" to clampedDays,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val snapshot = if (isOnlineProvider()) {
+                withTimeoutOrNull(READ_TIMEOUT_MS) { ref.get().await() }
+                    ?: runCatching { ref.get(Source.CACHE).await() }.getOrNull()
+            } else {
+                runCatching { ref.get(Source.CACHE).await() }.getOrNull()
+            }
+            if (snapshot != null && !snapshot.exists()) {
+                val safeName = auth.currentUser?.displayName?.trim().orEmpty().ifBlank { "AuraMed Member" }.take(100)
+                val email = auth.currentUser?.email?.trim()?.take(200)
+                val payload = buildMap<String, Any> {
+                    put("userId", uid)
+                    put("displayName", safeName)
+                    if (!email.isNullOrBlank()) {
+                        put("email", email)
+                    }
+                    put("notificationsEnabled", notificationsEnabled)
+                    put("alertDaysPrior", clampedDays)
+                    put("createdAt", FieldValue.serverTimestamp())
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
+                ref.set(payload).awaitWriteOfflineSafe()
+            } else {
+                ref.update(
+                    mapOf(
+                        "notificationsEnabled" to notificationsEnabled,
+                        "alertDaysPrior" to clampedDays,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).awaitWriteOfflineSafe()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -158,7 +200,9 @@ class MedicineRepository(
         expiryDateMillis: Long,
         tabletsLeft: Long,
         form: MedicineForm,
-        notes: String
+        notes: String,
+        batchNumber: String = "",
+        manufacturer: String = ""
     ): Result<String> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/medicines"
         return try {
@@ -167,16 +211,20 @@ class MedicineRepository(
             val cleanUsage = usage.trim()
             val cleanDosage = dosage.trim()
             val cleanNotes = notes.trim()
+            val cleanBatch = batchNumber.trim()
+            val cleanManufacturer = manufacturer.trim()
             require(cleanName.length in 1..Medicine.MAX_NAME_LENGTH) { "Medicine name must be 1–120 characters." }
             require(cleanUsage.length in 1..Medicine.MAX_USAGE_LENGTH) { "Usage must be 1–500 characters." }
             require(cleanDosage.length in 1..Medicine.MAX_DOSAGE_LENGTH) { "Dosage must be 1–300 characters." }
             require(expiryDateMillis in 0..Medicine.MAX_EXPIRY_MILLIS) { "Please select a valid expiry date." }
             require(tabletsLeft in 0..Medicine.MAX_TABLETS_LEFT) { "Tablets left must be between 0 and 100,000." }
             require(cleanNotes.length <= Medicine.MAX_NOTES_LENGTH) { "Notes must be 500 characters or fewer." }
+            require(cleanBatch.length <= Medicine.MAX_BATCH_LENGTH) { "Batch number must be 120 characters or fewer." }
+            require(cleanManufacturer.length <= Medicine.MAX_MANUFACTURER_LENGTH) { "Manufacturer must be 160 characters or fewer." }
 
             val docRef = medicinesCollection(uid).document()
             docPath = docRef.path
-            val payload = buildMap<String, Any?> {
+            val payload = buildMap<String, Any> {
                 put("userId", uid)
                 put("name", cleanName)
                 put("usage", cleanUsage)
@@ -187,10 +235,16 @@ class MedicineRepository(
                 if (cleanNotes.isNotEmpty()) {
                     put("notes", cleanNotes)
                 }
+                if (cleanBatch.isNotEmpty()) {
+                    put("batchNumber", cleanBatch)
+                }
+                if (cleanManufacturer.isNotEmpty()) {
+                    put("manufacturer", cleanManufacturer)
+                }
                 put("createdAt", FieldValue.serverTimestamp())
                 put("updatedAt", FieldValue.serverTimestamp())
-            }.filterValues { it != null } as Map<String, Any>
-            docRef.set(payload).await()
+            }
+            docRef.set(payload).awaitWriteOfflineSafe()
             Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e
@@ -208,7 +262,9 @@ class MedicineRepository(
         expiryDateMillis: Long,
         tabletsLeft: Long,
         form: MedicineForm,
-        notes: String
+        notes: String,
+        batchNumber: String = "",
+        manufacturer: String = ""
     ): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/medicines/$medicineId"
         return try {
@@ -218,12 +274,16 @@ class MedicineRepository(
             val cleanUsage = usage.trim()
             val cleanDosage = dosage.trim()
             val cleanNotes = notes.trim()
+            val cleanBatch = batchNumber.trim()
+            val cleanManufacturer = manufacturer.trim()
             require(cleanName.length in 1..Medicine.MAX_NAME_LENGTH) { "Medicine name must be 1–120 characters." }
             require(cleanUsage.length in 1..Medicine.MAX_USAGE_LENGTH) { "Usage must be 1–500 characters." }
             require(cleanDosage.length in 1..Medicine.MAX_DOSAGE_LENGTH) { "Dosage must be 1–300 characters." }
             require(expiryDateMillis in 0..Medicine.MAX_EXPIRY_MILLIS) { "Please select a valid expiry date." }
             require(tabletsLeft in 0..Medicine.MAX_TABLETS_LEFT) { "Tablets left must be between 0 and 100,000." }
             require(cleanNotes.length <= Medicine.MAX_NOTES_LENGTH) { "Notes must be 500 characters or fewer." }
+            require(cleanBatch.length <= Medicine.MAX_BATCH_LENGTH) { "Batch number must be 120 characters or fewer." }
+            require(cleanManufacturer.length <= Medicine.MAX_MANUFACTURER_LENGTH) { "Manufacturer must be 160 characters or fewer." }
 
             val docRef = medicinesCollection(uid).document(medicineId)
             docPath = docRef.path
@@ -236,9 +296,11 @@ class MedicineRepository(
                     "tabletsLeft" to tabletsLeft,
                     "form" to form.name,
                     "notes" to cleanNotes,
+                    "batchNumber" to cleanBatch,
+                    "manufacturer" to cleanManufacturer,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            ).awaitWriteOfflineSafe()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -261,7 +323,29 @@ class MedicineRepository(
                     "tabletsLeft" to clamped,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            ).awaitWriteOfflineSafe()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateMedicineForm(medicineId: String, form: MedicineForm): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/medicines/$medicineId"
+        return try {
+            val uid = requireUserId()
+            require(medicineId.isNotBlank()) { "Medicine ID cannot be blank." }
+            val docRef = medicinesCollection(uid).document(medicineId)
+            docPath = docRef.path
+            docRef.update(
+                mapOf(
+                    "form" to form.name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).awaitWriteOfflineSafe()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -278,7 +362,7 @@ class MedicineRepository(
             require(medicineId.isNotBlank()) { "Medicine ID cannot be blank." }
             val docRef = medicinesCollection(uid).document(medicineId)
             docPath = docRef.path
-            docRef.delete().await()
+            docRef.delete().awaitWriteOfflineSafe()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -286,5 +370,10 @@ class MedicineRepository(
             handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
+    }
+
+    private companion object {
+        const val WRITE_ACK_TIMEOUT_MS = 1800L
+        const val READ_TIMEOUT_MS = 2500L
     }
 }

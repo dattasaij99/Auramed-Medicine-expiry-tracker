@@ -6,10 +6,14 @@ import android.content.Intent
 
 class BootRescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val action = intent.action
-        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            ExpiryNotificationHelper.createNotificationChannel(context)
-            ExpiryNotificationHelper.rescheduleFromCache(context)
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED -> {
+                ExpiryNotificationHelper.createNotificationChannel(context)
+                ExpiryNotificationHelper.rescheduleFromCache(context)
+            }
         }
     }
 }

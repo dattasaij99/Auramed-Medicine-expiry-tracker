@@ -128,8 +128,8 @@ fun StatusPill(
 fun FormMedallion(
     form: MedicineForm,
     status: ExpiryStatus,
-    size: Dp = 46.dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    size: Dp = 46.dp
 ) {
     val (accent, bg, border) = statusColors(status)
     Box(
@@ -260,9 +260,9 @@ fun AccessibleStepperButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    testTag: String? = null,
-    modifier: Modifier = Modifier
+    testTag: String? = null
 ) {
     val tagged = if (testTag != null) modifier.testTag(testTag) else modifier
     Box(

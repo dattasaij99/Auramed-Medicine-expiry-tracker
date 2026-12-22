@@ -45,6 +45,8 @@ data class Medicine(
     val tabletsLeft: Long = 0L,
     val form: String = MedicineForm.TABLET.name,
     val notes: String = "",
+    val batchNumber: String = "",
+    val manufacturer: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -84,6 +86,8 @@ data class Medicine(
         const val MAX_USAGE_LENGTH = 500
         const val MAX_DOSAGE_LENGTH = 300
         const val MAX_NOTES_LENGTH = 500
+        const val MAX_BATCH_LENGTH = 120
+        const val MAX_MANUFACTURER_LENGTH = 160
         const val MAX_TABLETS_LEFT = 100_000L
 
         fun todayUtcMidnightMillis(): Long {

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Auramed"
+rootProject.name = "AuraMed"
 
 include(":app")

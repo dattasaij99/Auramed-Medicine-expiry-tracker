@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <resources>
     <string name="firestore_database_id" translatable="false">ai-studio-android-auramed-f760834c-9941-4c00-9b34-843702235c3d</string>
+    <string name="recaptcha_site_key" translatable="false">6LdCEk4uAAAAAF7h4-wQuNmkKCPviYeklcSVyA8H</string>
 </resources>

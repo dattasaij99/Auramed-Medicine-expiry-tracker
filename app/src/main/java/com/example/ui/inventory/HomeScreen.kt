@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -37,8 +38,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -46,6 +49,7 @@ import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -56,12 +60,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -89,9 +92,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.example.R
+import com.example.data.OfflineSupport
 import com.example.model.ExpiryStatus
 import com.example.model.Medicine
+import com.example.model.MedicineForm
 import com.example.model.RefillCalculator
 import com.example.model.RefillInfo
 import com.example.notifications.ExpiryNotificationHelper
@@ -101,6 +110,7 @@ import com.example.ui.components.GoldMetallicBrush
 import com.example.ui.components.GoldPrimaryButton
 import com.example.ui.components.ObsidianCardBrush
 import com.example.ui.components.StatusPill
+import com.example.ui.components.medicineFormIcon
 import com.example.ui.components.statusColors
 import com.example.ui.theme.AmberBorder
 import com.example.ui.theme.AmberContainer
@@ -132,20 +142,27 @@ fun HomeScreen(
     userEmail: String?,
     onAddClick: () -> Unit,
     onMedicineClick: (Medicine) -> Unit,
-    onSignOutClick: () -> Unit
+    onSignOutClick: () -> Unit,
+    isLaunchOverlayActive: Boolean = false
 ) {
     val context = LocalContext.current
     val medicinesState by viewModel.medicinesState.collectAsStateWithLifecycle()
     val profile by viewModel.profileState.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+    val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-    val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
+    val aiSheetVisible by viewModel.aiSheetVisible.collectAsStateWithLifecycle()
+    val aiTriageState by viewModel.aiTriageState.collectAsStateWithLifecycle()
+    val isApplyingAiCategories by viewModel.isApplyingAiCategories.collectAsStateWithLifecycle()
+    val sortByAiScore by viewModel.sortByAiScore.collectAsStateWithLifecycle()
+    val aiScoresById by viewModel.aiScoresById.collectAsStateWithLifecycle()
 
-    val snackbarHostState = remember { SnackbarHostState() }
-    var showProfileSheet by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var hasNotificationPermission by remember {
         mutableStateOf(ExpiryNotificationHelper.hasNotificationPermission(context))
     }
+    val isOnline by remember(context) { OfflineSupport.observeIsOnline(context) }
+        .collectAsStateWithLifecycle(initialValue = OfflineSupport.isOnline(context))
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val alertDaysPrior = profile?.alertDaysPrior?.toInt() ?: Medicine.DEFAULT_ALERT_DAYS_PRIOR
@@ -157,22 +174,26 @@ fun HomeScreen(
         hasNotificationPermission = granted
         if (granted) {
             val meds = (medicinesState as? UiState.Success)?.data.orEmpty()
-            ExpiryNotificationHelper.cacheSummaryAndNotifyIfChanged(
-                context = context,
-                medicines = meds,
-                alertDaysPrior = alertDaysPrior,
-                enabled = notificationsEnabled,
-                forceNotifyIfDue = true
-            )
+            val appContext = context.applicationContext
+            scope.launch(Dispatchers.IO) {
+                ExpiryNotificationHelper.cacheSummaryAndNotifyIfChanged(
+                    context = appContext,
+                    medicines = meds,
+                    alertDaysPrior = alertDaysPrior,
+                    enabled = notificationsEnabled,
+                    forceNotifyIfDue = true
+                )
+            }
             viewModel.showMessage("Automatic expiry & refill alerts enabled.")
         } else {
             viewModel.showMessage("Enable notifications anytime to receive automatic alerts.")
         }
     }
 
-    // Automatically request notification permission once on Android 13+ when entering Home
-    LaunchedEffect(notificationsEnabled) {
-        if (notificationsEnabled && ExpiryNotificationHelper.shouldAutoPromptPermission(context)) {
+    // Automatically request notification permission once after launch animation & first frame settle
+    LaunchedEffect(notificationsEnabled, isLaunchOverlayActive) {
+        if (!isLaunchOverlayActive && notificationsEnabled && ExpiryNotificationHelper.shouldAutoPromptPermission(context)) {
+            delay(500L)
             ExpiryNotificationHelper.markPermissionPrompted(context)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -180,40 +201,27 @@ fun HomeScreen(
         }
     }
 
-    // Re-check permission status & trigger due daily alerts whenever app returns to foreground
+    // Re-check permission status & trigger due daily alerts off main thread on foreground resume
     DisposableEffect(lifecycleOwner, medicinesState, alertDaysPrior, notificationsEnabled) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasNotificationPermission = ExpiryNotificationHelper.hasNotificationPermission(context)
                 val meds = (medicinesState as? UiState.Success)?.data
                 if (meds != null) {
-                    ExpiryNotificationHelper.cacheSummaryAndNotifyIfChanged(
-                        context = context,
-                        medicines = meds,
-                        alertDaysPrior = alertDaysPrior,
-                        enabled = notificationsEnabled
-                    )
+                    val appContext = context.applicationContext
+                    scope.launch(Dispatchers.IO) {
+                        ExpiryNotificationHelper.cacheSummaryAndNotifyIfChanged(
+                            context = appContext,
+                            medicines = meds,
+                            alertDaysPrior = alertDaysPrior,
+                            enabled = notificationsEnabled
+                        )
+                    }
                 }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    LaunchedEffect(feedbackMessage) {
-        val msg = feedbackMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(msg)
-        viewModel.clearFeedback()
-    }
-
-    LaunchedEffect(medicinesState, alertDaysPrior, notificationsEnabled, hasNotificationPermission) {
-        val meds = (medicinesState as? UiState.Success)?.data ?: return@LaunchedEffect
-        ExpiryNotificationHelper.cacheSummaryAndNotifyIfChanged(
-            context = context,
-            medicines = meds,
-            alertDaysPrior = alertDaysPrior,
-            enabled = notificationsEnabled
-        )
     }
 
     val allMedicines = (medicinesState as? UiState.Success)?.data.orEmpty()
@@ -234,56 +242,46 @@ fun HomeScreen(
                 RefillCalculator.calculate(med)?.needsRefill == true
         }
     }
-    val currentSelection = remember(allMedicines, selectedTab, searchQuery, alertDaysPrior) {
-        val byTab = viewModel.filteredByTab(allMedicines, selectedTab, alertDaysPrior)
-        viewModel.filteredBySearch(byTab, searchQuery)
+    val categoryCounts = remember(allMedicines) {
+        allMedicines.groupingBy { it.formEnum }.eachCount()
     }
-    val searchedAll = remember(allMedicines, searchQuery) {
-        viewModel.filteredBySearch(allMedicines, searchQuery)
+    val currentSelection = remember(
+        allMedicines,
+        selectedTab,
+        selectedCategory,
+        searchQuery,
+        alertDaysPrior,
+        sortByAiScore,
+        aiScoresById
+    ) {
+        val byTab = viewModel.filteredByTab(allMedicines, selectedTab, alertDaysPrior)
+        val byCategory = viewModel.filteredByCategory(byTab, selectedCategory)
+        val filtered = viewModel.filteredBySearch(byCategory, searchQuery)
+        if (sortByAiScore && aiScoresById.isNotEmpty()) {
+            filtered.sortedByDescending { aiScoresById[it.id] ?: -1 }
+        } else {
+            filtered
+        }
+    }
+    val searchedAll = remember(
+        allMedicines,
+        selectedCategory,
+        searchQuery,
+        sortByAiScore,
+        aiScoresById
+    ) {
+        val byCategory = viewModel.filteredByCategory(allMedicines, selectedCategory)
+        val filtered = viewModel.filteredBySearch(byCategory, searchQuery)
+        if (sortByAiScore && aiScoresById.isNotEmpty()) {
+            filtered.sortedByDescending { aiScoresById[it.id] ?: -1 }
+        } else {
+            filtered
+        }
     }
 
     Scaffold(
         containerColor = ObsidianVoid,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = {
-            SnackbarHost(snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = ObsidianCardHigh,
-                    contentColor = IvoryText,
-                    actionColor = ChampagneGold,
-                    shape = RoundedCornerShape(14.dp)
-                )
-            }
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onAddClick,
-                modifier = Modifier
-                    .testTag("add_medicine_fab")
-                    .border(1.dp, LuminousGold.copy(alpha = 0.55f), RoundedCornerShape(18.dp)),
-                shape = RoundedCornerShape(18.dp),
-                containerColor = ChampagneGold,
-                contentColor = ObsidianOnGold,
-                elevation = FloatingActionButtonDefaults.elevation(
-                    defaultElevation = 8.dp,
-                    pressedElevation = 12.dp
-                ),
-                icon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = stringResource(R.string.fab_add_medicine)
-                    )
-                },
-                text = {
-                    Text(
-                        text = stringResource(R.string.fab_add_medicine),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            )
-        }
+        contentWindowInsets = WindowInsets.safeDrawing
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -307,7 +305,7 @@ fun HomeScreen(
                     start = 18.dp,
                     end = 18.dp,
                     top = 12.dp,
-                    bottom = 104.dp
+                    bottom = 128.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -378,82 +376,143 @@ fun HomeScreen(
                                     )
                                 }
                             }
-                            IconButton(
-                                onClick = { showProfileSheet = true },
-                                modifier = Modifier.testTag("profile_button")
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(GoldTintContainer)
-                                        .border(1.dp, ChampagneGold.copy(alpha = 0.7f), CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    val initial = userDisplayName.firstOrNull()?.uppercase()
-                                    if (initial != null) {
-                                        Text(
-                                            text = initial,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = LuminousGold,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Person,
-                                            contentDescription = "Account and alert settings",
-                                            tint = LuminousGold,
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 }
 
-                // 3 Top Status Tabs: Expired | Expiring Soon (1 month) | Medicines Left
-                item(key = "top_tabs") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                // Top Category Filter Chips: All | Tablets | Capsules | Liquid | Drops | Injection | Cream | Other
+                item(key = "category_chips") {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_category_chips_row"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(end = 4.dp)
                     ) {
-                        StatusTabCard(
-                            title = stringResource(R.string.tab_expired),
-                            subtitle = "Past due",
-                            count = expiredCount,
-                            accent = CrimsonExpired,
-                            containerColor = CrimsonContainer,
-                            borderColor = CrimsonBorder,
-                            selected = selectedTab == InventoryTab.EXPIRED,
-                            onClick = { viewModel.selectTab(InventoryTab.EXPIRED) },
-                            testTag = "tab_expired",
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatusTabCard(
-                            title = "Expiring",
-                            subtitle = "≤ ${alertDaysPrior}d",
-                            count = expiringCount,
-                            accent = AmberExpiring,
-                            containerColor = AmberContainer,
-                            borderColor = AmberBorder,
-                            selected = selectedTab == InventoryTab.EXPIRING_SOON,
-                            onClick = { viewModel.selectTab(InventoryTab.EXPIRING_SOON) },
-                            testTag = "tab_expiring",
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatusTabCard(
-                            title = "Left",
-                            subtitle = "In stock",
-                            count = medicinesLeftCount,
-                            accent = EmeraldSafe,
-                            containerColor = EmeraldContainer,
-                            borderColor = EmeraldBorder,
-                            selected = selectedTab == InventoryTab.MEDICINES_LEFT,
-                            onClick = { viewModel.selectTab(InventoryTab.MEDICINES_LEFT) },
-                            testTag = "tab_medicines_left",
-                            modifier = Modifier.weight(1f)
-                        )
+                        item(key = "category_all") {
+                            CategoryFilterChip(
+                                label = "All",
+                                count = allMedicines.size,
+                                icon = null,
+                                selected = selectedCategory == null,
+                                onClick = { viewModel.selectCategory(null) },
+                                testTag = "category_chip_all"
+                            )
+                        }
+                        items(MedicineForm.entries, key = { "category_${it.name}" }) { form ->
+                            CategoryFilterChip(
+                                label = categoryChipLabel(form),
+                                count = categoryCounts[form] ?: 0,
+                                icon = medicineFormIcon(form),
+                                selected = selectedCategory == form,
+                                onClick = {
+                                    viewModel.selectCategory(if (selectedCategory == form) null else form)
+                                },
+                                testTag = "category_chip_${form.name.lowercase()}"
+                            )
+                        }
+                    }
+                }
+
+                // 2x2 Inventory Summary Grid: Total | Low Stock | Expiring Soon | Expired
+                item(key = "top_tabs") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            StatusTabCard(
+                                title = "Total",
+                                subtitle = "In vault",
+                                count = allMedicines.size,
+                                accent = LuminousGold,
+                                containerColor = GoldTintContainer,
+                                borderColor = GoldHairline,
+                                selected = selectedTab == null,
+                                onClick = { viewModel.clearTabFilter() },
+                                testTag = "tab_total",
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatusTabCard(
+                                title = "Low Stock",
+                                subtitle = "< 5d left",
+                                count = lowRefillMedicines.size,
+                                accent = ChampagneGold,
+                                containerColor = GoldTintContainer,
+                                borderColor = GoldHairline,
+                                selected = selectedTab == InventoryTab.MEDICINES_LEFT,
+                                onClick = { viewModel.selectTab(InventoryTab.MEDICINES_LEFT) },
+                                testTag = "tab_medicines_left",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            StatusTabCard(
+                                title = "Expiring Soon",
+                                subtitle = "≤ ${alertDaysPrior}d",
+                                count = expiringCount,
+                                accent = AmberExpiring,
+                                containerColor = AmberContainer,
+                                borderColor = AmberBorder,
+                                selected = selectedTab == InventoryTab.EXPIRING_SOON,
+                                onClick = { viewModel.selectTab(InventoryTab.EXPIRING_SOON) },
+                                testTag = "tab_expiring",
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatusTabCard(
+                                title = stringResource(R.string.tab_expired),
+                                subtitle = "Past due",
+                                count = expiredCount,
+                                accent = CrimsonExpired,
+                                containerColor = CrimsonContainer,
+                                borderColor = CrimsonBorder,
+                                selected = selectedTab == InventoryTab.EXPIRED,
+                                onClick = { viewModel.selectTab(InventoryTab.EXPIRED) },
+                                testTag = "tab_expired",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                // Subtle Offline Mode Indicator (visible only when disconnected)
+                item(key = "offline_banner") {
+                    AnimatedVisibility(
+                        visible = !isOnline,
+                        enter = fadeIn(),
+                        exit = fadeOut()
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("offline_mode_banner"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = ObsidianElevated,
+                            border = BorderStroke(1.dp, AmberBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CloudOff,
+                                    contentDescription = "Offline mode",
+                                    tint = AmberExpiring,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Offline mode • Changes save on device and sync when online.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AmberExpiring
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -741,7 +800,7 @@ fun HomeScreen(
                                         text = when (selectedTab) {
                                             InventoryTab.EXPIRED -> "Expired Medicines"
                                             InventoryTab.EXPIRING_SOON -> "About to Expire (≤ ${alertDaysPrior}d)"
-                                            InventoryTab.MEDICINES_LEFT -> "Medicines Left in Stock"
+                                            InventoryTab.MEDICINES_LEFT -> "Low Stock (< 5d supply)"
                                             null -> stringResource(R.string.section_current_selection)
                                         },
                                         style = MaterialTheme.typography.titleMedium,
@@ -807,23 +866,96 @@ fun HomeScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.section_all_medicines),
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        color = IvoryText
-                                    )
-                                    Text(
-                                        text = "${searchedAll.size} total",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = ChampagneGold
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = selectedCategory?.let { categoryChipLabel(it) }
+                                                ?: stringResource(R.string.section_all_medicines),
+                                            style = MaterialTheme.typography.headlineMedium,
+                                            color = IvoryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (sortByAiScore && aiScoresById.isNotEmpty()) {
+                                                "${searchedAll.size} total • Sorted by AI score"
+                                            } else {
+                                                "${searchedAll.size} total"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ChampagneMuted
+                                        )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (aiScoresById.isNotEmpty()) {
+                                            Surface(
+                                                onClick = viewModel::toggleSortByAiScore,
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("toggle_ai_sort_chip"),
+                                                shape = RoundedCornerShape(50),
+                                                color = if (sortByAiScore) ChampagneGold else ObsidianElevated,
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (sortByAiScore) LuminousGold else ObsidianBorder
+                                                )
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.size(48.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.SwapVert,
+                                                        contentDescription = "Toggle AI score sort order",
+                                                        tint = if (sortByAiScore) ObsidianOnGold else LuminousGold,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Surface(
+                                            onClick = { viewModel.runAiSortAndScore(alertDaysPrior) },
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("ai_sort_score_button"),
+                                            shape = RoundedCornerShape(50),
+                                            color = GoldTintContainer,
+                                            border = BorderStroke(1.dp, GoldHairline)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.AutoAwesome,
+                                                    contentDescription = "AI Sort and Score",
+                                                    tint = LuminousGold,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    text = "AI Sort",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = LuminousGold,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
                             if (searchedAll.isEmpty()) {
+                                val currentCategory = selectedCategory
                                 item(key = "search_empty") {
                                     Text(
-                                        text = "No medicines match \"$searchQuery\".",
+                                        text = when {
+                                            searchQuery.isNotBlank() -> "No medicines match \"$searchQuery\"."
+                                            currentCategory != null -> "No ${categoryChipLabel(currentCategory).lowercase()} in your vault yet."
+                                            else -> "No medicines found."
+                                        },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = ChampagneMuted,
                                         textAlign = TextAlign.Center,
@@ -837,6 +969,7 @@ fun HomeScreen(
                                     MedicineInventoryRow(
                                         medicine = med,
                                         alertDaysPrior = alertDaysPrior,
+                                        aiUrgencyScore = aiScoresById[med.id],
                                         onClick = { onMedicineClick(med) },
                                         onIncrement = { viewModel.adjustTablets(med, 1L) },
                                         onDecrement = { viewModel.adjustTablets(med, -1L) }
@@ -850,33 +983,91 @@ fun HomeScreen(
         }
     }
 
-    if (showProfileSheet) {
-        ProfileAlertsSheet(
-            displayName = userDisplayName,
-            email = userEmail,
-            notificationsEnabled = notificationsEnabled,
-            alertDaysPrior = alertDaysPrior,
-            onSavePreferences = { enabled, days ->
-                viewModel.updateAlertPreferences(enabled, days)
-            },
-            onSendTestAlert = {
-                if (!ExpiryNotificationHelper.hasNotificationPermission(context) &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                ) {
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    ExpiryNotificationHelper.postImmediateCheckNotification(
-                        context, allMedicines, alertDaysPrior
-                    )
-                    viewModel.showMessage("Expiry alert notification triggered.")
-                }
-            },
-            onSignOut = {
-                showProfileSheet = false
-                onSignOutClick()
-            },
-            onDismiss = { showProfileSheet = false }
+    if (aiSheetVisible) {
+        AiTriageSheet(
+            state = aiTriageState,
+            isApplyingCategories = isApplyingAiCategories,
+            sortByAiScore = sortByAiScore,
+            onRetry = { viewModel.runAiSortAndScore(alertDaysPrior) },
+            onToggleSortByAiScore = viewModel::toggleSortByAiScore,
+            onApplyCategories = viewModel::applyAiCategories,
+            onDismiss = viewModel::dismissAiSheet
         )
+    }
+}
+
+private fun categoryChipLabel(form: MedicineForm): String = when (form) {
+    MedicineForm.TABLET -> "Tablets"
+    MedicineForm.CAPSULE -> "Capsules"
+    MedicineForm.LIQUID -> "Liquid"
+    MedicineForm.DROPS -> "Drops"
+    MedicineForm.INJECTION -> "Injection"
+    MedicineForm.CREAM -> "Cream"
+    MedicineForm.OTHER -> "Other"
+}
+
+@Composable
+private fun CategoryFilterChip(
+    label: String,
+    count: Int,
+    icon: ImageVector?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val shape = RoundedCornerShape(50)
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .height(48.dp)
+            .testTag(testTag),
+        shape = shape,
+        color = if (selected) ChampagneGold else ObsidianElevated,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) LuminousGold else ObsidianBorder
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) ObsidianOnGold else LuminousGold,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) ObsidianOnGold else IvoryText,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
+            )
+            if (count > 0) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(
+                            if (selected) ObsidianOnGold.copy(alpha = 0.16f)
+                            else ObsidianCardHigh
+                        )
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = count.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) ObsidianOnGold else ChampagneMuted,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1029,6 +1220,7 @@ private fun FeaturedMedicineCard(
 private fun MedicineInventoryRow(
     medicine: Medicine,
     alertDaysPrior: Int,
+    aiUrgencyScore: Int?,
     onClick: () -> Unit,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit
@@ -1095,7 +1287,38 @@ private fun MedicineInventoryRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                StatusPill(label = pillText, status = status)
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    StatusPill(label = pillText, status = status)
+                    if (aiUrgencyScore != null) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = GoldTintContainer,
+                            border = BorderStroke(1.dp, GoldHairline)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = LuminousGold,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                                Text(
+                                    text = "AI $aiUrgencyScore",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LuminousGold,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Bottom strip: Expiry Date alongside No. of Tablets Left + quick steppers
