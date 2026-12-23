@@ -11,6 +11,7 @@ import androidx.core.content.FileProvider
 import androidx.core.graphics.scale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.max
@@ -42,16 +43,26 @@ object ScannerImageUtils {
     }
 
     /**
-     * Loads an image from a camera FileProvider or Photo Picker Uri on Dispatchers.IO,
+     * Loads an image from a camera FileProvider, file, or Photo Picker Uri on Dispatchers.IO,
      * corrects EXIF rotation, and compresses/downsamples it below ~1600px max dimension
      * so tiny expiry/batch text stays sharp while staying well under Gemini's 20MB limit.
+     *
+     * Reads the stream once into memory because some camera/gallery providers do not allow
+     * reopening the same Uri multiple times, and because BitmapFactory.decodeStream with
+     * inJustDecodeBounds=true always returns null.
      */
     suspend fun decodeCompressedBitmap(context: Context, uri: Uri): Bitmap =
         withContext(Dispatchers.IO) {
+            val imageBytes = readBytesFromUri(context, uri)
+            if (imageBytes.isEmpty()) {
+                throw IllegalStateException("Captured image is empty. Please try again.")
+            }
+
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, bounds)
-            } ?: throw IllegalStateException("Could not open selected image.")
+            BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                throw IllegalStateException("Could not read image dimensions. Please try another photo.")
+            }
 
             val maxSide = max(bounds.outWidth, bounds.outHeight)
             var sampleSize = 1
@@ -59,18 +70,21 @@ object ScannerImageUtils {
                 sampleSize *= 2
             }
 
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            val rawBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: throw IllegalStateException("Could not decode image.")
+            val rawBitmap = decodeWithRetry(imageBytes, sampleSize)
+                ?: throw IllegalStateException("Could not decode image. Please retake the photo.")
 
-            val rotationDegrees = readExifRotation(context, uri)
+            val rotationDegrees = readExifRotation(imageBytes)
             val rotated = if (rotationDegrees != 0f) {
                 val matrix = Matrix().apply { postRotate(rotationDegrees) }
-                val out = Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
+                val out = Bitmap.createBitmap(
+                    rawBitmap,
+                    0,
+                    0,
+                    rawBitmap.width,
+                    rawBitmap.height,
+                    matrix,
+                    true
+                )
                 if (out !== rawBitmap) rawBitmap.recycle()
                 out
             } else {
@@ -100,10 +114,32 @@ object ScannerImageUtils {
             scaled
         }
 
+    private fun readBytesFromUri(context: Context, uri: Uri): ByteArray {
+        val stream = context.contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("Could not open selected image.")
+        return stream.use { it.readBytes() }
+    }
+
+    private fun decodeWithRetry(bytes: ByteArray, initialSampleSize: Int): Bitmap? {
+        var sampleSize = initialSampleSize.coerceAtLeast(1)
+        repeat(3) {
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            try {
+                return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+            } catch (_: OutOfMemoryError) {
+                sampleSize *= 2
+            }
+        }
+        return null
+    }
+
     // minSdk 24 natively supports android.media.ExifInterface(InputStream) without an extra AndroidX artifact.
     @SuppressLint("ExifInterface")
-    private fun readExifRotation(context: Context, uri: Uri): Float = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { stream ->
+    private fun readExifRotation(imageBytes: ByteArray): Float = runCatching {
+        ByteArrayInputStream(imageBytes).use { stream ->
             val exif = ExifInterface(stream)
             when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> 90f
@@ -111,6 +147,6 @@ object ScannerImageUtils {
                 ExifInterface.ORIENTATION_ROTATE_270 -> 270f
                 else -> 0f
             }
-        } ?: 0f
+        }
     }.getOrDefault(0f)
 }

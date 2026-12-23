@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -66,7 +67,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -94,7 +94,6 @@ import com.example.ui.theme.LuminousGold
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCardHigh
 import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianOnGold
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SlateMuted
@@ -113,8 +112,7 @@ fun AiMedicineScannerScreen(
     onSetFrontBitmap: (Bitmap?) -> Unit,
     onSetBackBitmap: (Bitmap?) -> Unit,
     onAnalyseClick: () -> Unit,
-    onBack: () -> Unit,
-    onSwitchToManual: () -> Unit
+    onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
@@ -141,6 +139,7 @@ fun AiMedicineScannerScreen(
                     val bitmap = ScannerImageUtils.decodeCompressedBitmap(context, uri)
                     if (targetSide == ScanSide.FRONT) onSetFrontBitmap(bitmap)
                     else onSetBackBitmap(bitmap)
+                    activeSideName = targetSide.name
                 } catch (e: Exception) {
                     imageErrorMessage = e.localizedMessage ?: "Could not load captured photo."
                 } finally {
@@ -171,7 +170,7 @@ fun AiMedicineScannerScreen(
             launchCameraFor(targetSide)
         } else {
             cameraPermissionMessage =
-                "Camera permission is required to scan directly. Grant it in App Settings, or upload a photo from your gallery below."
+                "Camera permission is required to take a photo. Grant it in App Settings, or choose an image from your Gallery."
         }
     }
 
@@ -231,54 +230,35 @@ fun AiMedicineScannerScreen(
                     .widthIn(max = 640.dp)
                     .padding(horizontal = 20.dp)
             ) {
-                // Header
+                // Header: Back arrow + "Scan your medicine" (no Manual button)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("scanner_back_button")
                     ) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("scanner_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "Back",
-                                tint = IvoryText
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "AI Medicine Scanner",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = IvoryText,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Scan front & back packaging",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ChampagneMuted
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Back",
+                            tint = IvoryText
+                        )
                     }
-                    Surface(
-                        onClick = onSwitchToManual,
-                        modifier = Modifier.testTag("scanner_manual_entry_link"),
-                        shape = RoundedCornerShape(50),
-                        color = ObsidianElevated,
-                        border = BorderStroke(1.dp, ObsidianBorder)
-                    ) {
+                    Column {
                         Text(
-                            text = "Manual",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = LuminousGold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            text = "Scan your medicine",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = IvoryText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Add front & back photos of your tablet sheet",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ChampagneMuted
                         )
                     }
                 }
@@ -290,66 +270,12 @@ fun AiMedicineScannerScreen(
                         .padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Two clearly separated tabs: Front Side Scan | Back Side Scan
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(ObsidianSurface)
-                            .border(1.dp, ObsidianBorder, RoundedCornerShape(18.dp))
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        ScanSideTab(
-                            title = "Front Side Scan",
-                            isReady = frontBitmap != null,
-                            selected = activeSide == ScanSide.FRONT,
-                            onClick = { activeSideName = ScanSide.FRONT.name },
-                            testTag = "scanner_tab_front",
-                            modifier = Modifier.weight(1f)
-                        )
-                        ScanSideTab(
-                            title = "Back Side Scan",
-                            isReady = backBitmap != null,
-                            selected = activeSide == ScanSide.BACK,
-                            onClick = { activeSideName = ScanSide.BACK.name },
-                            testTag = "scanner_tab_back",
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    // Progress indicator showing both sides readiness
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        StepPill(
-                            label = "1. Front",
-                            done = frontBitmap != null,
-                            active = activeSide == ScanSide.FRONT,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StepPill(
-                            label = "2. Back",
-                            done = backBitmap != null,
-                            active = activeSide == ScanSide.BACK,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StepPill(
-                            label = "3. Analyse",
-                            done = scanState is UiState.Success,
-                            active = isAnalysing,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    // Side instruction
+                    // Side instruction for the selected photo slot
                     Text(
                         text = if (activeSide == ScanSide.FRONT) {
-                            "Capture the front side of your medicine packaging."
+                            "Front photo: show all visible tablets clearly so AI can count them."
                         } else {
-                            "Now capture the back side to identify additional medicine details."
+                            "Back photo: show medicine name, usage, and expiry date clearly."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = ChampagneMuted,
@@ -395,7 +321,6 @@ fun AiMedicineScannerScreen(
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
                                     )
-                                    // Corner readiness chip
                                     Surface(
                                         modifier = Modifier
                                             .align(Alignment.TopStart)
@@ -416,13 +341,12 @@ fun AiMedicineScannerScreen(
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
-                                                text = if (side == ScanSide.FRONT) "Front captured" else "Back captured",
+                                                text = if (side == ScanSide.FRONT) "Front added" else "Back added",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = IvoryText
                                             )
                                         }
                                     }
-                                    // Independent remove action
                                     IconButton(
                                         onClick = {
                                             if (side == ScanSide.FRONT) onSetFrontBitmap(null)
@@ -473,9 +397,9 @@ fun AiMedicineScannerScreen(
                                         )
                                         Text(
                                             text = if (side == ScanSide.FRONT) {
-                                                "Frame the medicine name & strip clearly in good light."
+                                                "Choose Camera or Gallery below to add the front side for tablet counting."
                                             } else {
-                                                "Show expiry date, batch number, tablet count & manufacturer."
+                                                "Choose Camera or Gallery below to add the back side for name, usage & expiry."
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = SlateMuted,
@@ -487,7 +411,7 @@ fun AiMedicineScannerScreen(
                         }
                     }
 
-                    // Capture / Retake & Gallery Upload Buttons
+                    // Equal, neutral Camera & Gallery options (neither auto-selected)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -500,9 +424,9 @@ fun AiMedicineScannerScreen(
                                 .height(50.dp)
                                 .testTag("scanner_capture_button"),
                             shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, ChampagneGold),
+                            border = BorderStroke(1.dp, ObsidianBorder),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = GoldTintContainer,
+                                containerColor = ObsidianElevated,
                                 contentColor = IvoryText
                             )
                         ) {
@@ -542,7 +466,7 @@ fun AiMedicineScannerScreen(
                             Icon(
                                 imageVector = Icons.Outlined.PhotoLibrary,
                                 contentDescription = null,
-                                tint = ChampagneMuted,
+                                tint = LuminousGold,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
@@ -553,7 +477,7 @@ fun AiMedicineScannerScreen(
                         }
                     }
 
-                    // Dual thumbnail review strip (both images kept independently)
+                    // Dual Front & Back slot cards (both images saved independently)
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -569,22 +493,26 @@ fun AiMedicineScannerScreen(
                         ) {
                             MiniSideThumbnail(
                                 label = "Front",
+                                subtitle = if (frontBitmap != null) "Ready" else "Tablet count",
                                 bitmap = frontBitmap,
                                 selected = activeSide == ScanSide.FRONT,
                                 onClick = { activeSideName = ScanSide.FRONT.name },
+                                testTag = "scanner_side_front_card",
                                 modifier = Modifier.weight(1f)
                             )
                             MiniSideThumbnail(
                                 label = "Back",
+                                subtitle = if (backBitmap != null) "Ready" else "Name & expiry",
                                 bitmap = backBitmap,
                                 selected = activeSide == ScanSide.BACK,
                                 onClick = { activeSideName = ScanSide.BACK.name },
+                                testTag = "scanner_side_back_card",
                                 modifier = Modifier.weight(1f)
                             )
                         }
                     }
 
-                    // Permission / Decoding / API Error Feedback
+                    // Permission / Decoding Feedback
                     val displayBanner = cameraPermissionMessage ?: imageErrorMessage
                     if (displayBanner != null) {
                         Surface(
@@ -650,50 +578,51 @@ fun AiMedicineScannerScreen(
                         }
                     }
 
-                    // Helpful reminder about dosage safety rule
+                    // AI Accuracy Caution & Dosage Safety Notice
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("scanner_ai_caution_banner"),
                         shape = RoundedCornerShape(14.dp),
-                        color = GoldTintContainer,
-                        border = BorderStroke(1.dp, GoldHairline)
+                        color = AmberContainer,
+                        border = BorderStroke(1.dp, AmberBorder)
                     ) {
-                        Text(
-                            text = "Note: For your safety, AI extracts packaging details only. You will always enter Dosage manually before saving.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = LuminousGold,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.WarningAmber,
+                                contentDescription = null,
+                                tint = AmberExpiring,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = "AI-based scan — please re-verify",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = AmberExpiring,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "AI may miscount tablets or misread blurry text. Always verify the medicine name, tablet count, usage, and expiry date while adding the medicine. Enter Dosage manually.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = IvoryText.copy(alpha = 0.9f)
+                                )
+                            }
+                        }
                     }
 
-                    // Analyse Medicine CTA
+                    // Primary Analyse CTA
                     GoldPrimaryButton(
-                        text = when {
-                            isAnalysing -> "Analysing Packaging…"
-                            frontBitmap != null && backBitmap != null -> "Analyse Medicine (2 Sides)"
-                            hasAnyImage -> "Analyse Medicine"
-                            else -> "Capture Front or Back First"
-                        },
+                        text = if (isAnalysing) "Analysing…" else "ANALYSE",
                         leadingIcon = Icons.Outlined.AutoAwesome,
                         enabled = hasAnyImage && !isAnalysing && !isDecodingImage,
                         isLoading = isAnalysing,
                         onClick = onAnalyseClick,
                         testTag = "analyse_medicine_button"
                     )
-
-                    if (activeSide == ScanSide.FRONT && frontBitmap != null && backBitmap == null && !isAnalysing) {
-                        OutlinedButton(
-                            onClick = { activeSideName = ScanSide.BACK.name },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("scanner_next_back_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, GoldHairline),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = LuminousGold)
-                        ) {
-                            Text("Continue to Back Side Scan →", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
                 }
             }
         }
@@ -701,96 +630,13 @@ fun AiMedicineScannerScreen(
 }
 
 @Composable
-private fun ScanSideTab(
-    title: String,
-    isReady: Boolean,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier
-            .height(48.dp)
-            .testTag(testTag),
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) ChampagneGold else Color.Transparent
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            if (isReady) {
-                Icon(
-                    imageVector = Icons.Outlined.CheckCircle,
-                    contentDescription = "Captured",
-                    tint = if (selected) ObsidianOnGold else EmeraldSafe,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(Modifier.width(5.dp))
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (selected) ObsidianOnGold else ChampagneMuted,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun StepPill(
-    label: String,
-    done: Boolean,
-    active: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val bg = when {
-        done -> GoldTintContainer
-        active -> ObsidianElevated
-        else -> ObsidianSurface
-    }
-    val border = when {
-        done -> ChampagneGold
-        active -> LuminousGold.copy(alpha = 0.6f)
-        else -> ObsidianBorder
-    }
-    val textColor = when {
-        done -> LuminousGold
-        active -> IvoryText
-        else -> SlateMuted
-    }
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(50),
-        color = bg,
-        border = BorderStroke(1.dp, border)
-    ) {
-        Box(
-            modifier = Modifier.padding(vertical = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = textColor,
-                fontWeight = if (done || active) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
 private fun MiniSideThumbnail(
     label: String,
+    subtitle: String,
     bitmap: Bitmap?,
     selected: Boolean,
     onClick: () -> Unit,
+    testTag: String,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -803,7 +649,8 @@ private fun MiniSideThumbnail(
                 RoundedCornerShape(12.dp)
             )
             .clickable(onClick = onClick)
-            .padding(8.dp),
+            .padding(8.dp)
+            .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -838,7 +685,7 @@ private fun MiniSideThumbnail(
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = if (bitmap != null) "Ready" else "Not set",
+                text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (bitmap != null) EmeraldSafe else SlateMuted
             )

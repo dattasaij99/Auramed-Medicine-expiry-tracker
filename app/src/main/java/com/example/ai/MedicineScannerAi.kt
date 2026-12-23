@@ -69,7 +69,7 @@ class MedicineScannerAi(
                 description = "Confidence in medicineName reading."
             ),
             "totalQuantity" to Schema.integer(
-                description = "Total count of tablets/capsules/units clearly printed on the pack (e.g. 10, 15, 30, 100). Null if not clearly printed.",
+                description = "Number of tablets/capsules/units. On the FRONT of a blister strip, count the remaining intact/un-popped tablets clearly visible. If the pack is sealed or a box/bottle, use the clearly printed pack count (e.g. 10, 15, 30, 100). Null if you cannot count or read it reliably.",
                 nullable = true
             ),
             "expiryYear" to Schema.integer(
@@ -97,7 +97,7 @@ class MedicineScannerAi(
                 nullable = true
             ),
             "usageHint" to Schema.string(
-                description = "Short indication/purpose ONLY if explicitly printed on the packaging. Null otherwise.",
+                description = "Short medicine usage/purpose (what it is used for) if printed on the back/packaging OR clearly identifiable from the exact verified active ingredient/medicine name printed on the back. If not printed and inferred from the name, add 'usageHint' to uncertainFields. Null if medicine name is unreadable or uncertain.",
                 nullable = true
             ),
             "suggestedForm" to Schema.enumeration(
@@ -107,10 +107,10 @@ class MedicineScannerAi(
             ),
             "uncertainFields" to Schema.array(
                 items = Schema.string(),
-                description = "List of field names that were blurry, partially hidden, or uncertain."
+                description = "List of field names that were blurry, partially hidden, inferred (e.g. usageHint), visually estimated (e.g. totalQuantity), or uncertain."
             ),
             "notes" to Schema.string(
-                description = "Brief note if manufacturing date was spotted separately or any text was hard to read. Do NOT include dosage.",
+                description = "Brief note explaining how totalQuantity was determined (e.g. 'Counted 7 intact tablets visible on front strip; please verify') or any hard-to-read text. Do NOT include dosage.",
                 nullable = true
             )
         ),
@@ -131,14 +131,15 @@ class MedicineScannerAi(
 
     private val systemPrompt = content {
         text(
-            "You are a careful, conservative medical packaging OCR extractor for AuraMed. " +
-                "Inspect all provided images (front and/or back of the medicine packaging) together and extract ONLY clearly visible printed text.\n" +
+            "You are a careful, conservative medical packaging analyser for AuraMed. " +
+                "Inspect all provided images (front and/or back of a tablet sheet or medicine packaging) together.\n" +
                 "STRICT RULES:\n" +
-                "1. NEVER invent, guess, or assume any missing information. If blurry, cut off, or absent, return null and list the field in uncertainFields.\n" +
-                "2. NEVER confuse manufacturing date (MFG, MFD, DOM, Mfg. Date) with expiry date (EXP, Exp. Date, Use Before, Best Before).\n" +
-                "3. Only extract totalQuantity if a pack count (e.g. '10 Tablets', '1 x 15 Capsules', '30 Film-coated tablets') is clearly printed.\n" +
-                "4. NEVER include, recommend, prescribe, or suggest patient dosage instructions (how often or how many to take) anywhere in any field, including notes or medicineName.\n" +
-                "5. Keep strength like '500 mg' out of dosage recommendations; it may stay inside medicineName only if it is part of the printed product title."
+                "1. FRONT IMAGE (tablet count): Carefully count how many intact, un-popped tablets/capsules are visibly present in the blister strip. Ignore empty/torn pockets. If it is a sealed carton/bottle where individual tablets are hidden, use the clearly printed pack count instead. Always note in 'notes' how you determined totalQuantity (e.g., counted intact pockets vs printed pack count), and add 'totalQuantity' to uncertainFields if any pocket is cut off, occluded, or ambiguous.\n" +
+                "2. BACK IMAGE (name, usage, expiry): Carefully read the printed medicine name, expiry date, batch number, and manufacturer from the back of the tablet sheet. For usageHint, extract the indication/purpose if printed on the sheet; if not printed directly on the visible text but the medicine name/active ingredient is read with HIGH confidence, provide a very brief neutral purpose (e.g. 'Pain & fever relief') AND always add 'usageHint' to uncertainFields so the user verifies it.\n" +
+                "3. NEVER invent, guess, or assume any unreadable text. If blurry, cut off, or absent, return null and list the field in uncertainFields.\n" +
+                "4. NEVER confuse manufacturing date (MFG, MFD, DOM, Mfg. Date) with expiry date (EXP, Exp. Date, Use Before, Best Before).\n" +
+                "5. NEVER include, recommend, prescribe, or suggest patient dosage instructions (how often or how many to take) anywhere in any field, including notes, usageHint, or medicineName.\n" +
+                "6. Keep strength like '500 mg' out of dosage recommendations; it may stay inside medicineName only if it is part of the printed product title."
         )
     }
 
@@ -211,15 +212,17 @@ class MedicineScannerAi(
 
         val promptContent = content {
             text(
-                "Extract clearly printed medicine packaging fields from these image(s). " +
-                    "Combine details from front and back accurately. Leave unclear fields null. Do not extract or suggest dosage."
+                "Analyse the medicine tablet sheet/packaging image(s). " +
+                    "From the FRONT image, carefully count the remaining visible intact tablets/capsules (or read the printed pack count if sealed). " +
+                    "From the BACK image, read the medicine name, usage/purpose, expiry date, batch number, and manufacturer if visible. " +
+                    "Leave unclear fields null, mark estimated/inferred fields in uncertainFields, and NEVER extract or suggest dosage."
             )
             if (frontBitmap != null) {
-                text("Image 1: FRONT side of medicine packaging.")
+                text("Image 1: FRONT side of tablet sheet/packaging (focus on counting visible intact tablets/capsules and any front label).")
                 image(frontBitmap)
             }
             if (backBitmap != null) {
-                text("Image 2: BACK side of medicine packaging.")
+                text("Image 2: BACK side of tablet sheet/packaging (focus on medicine name, usage/purpose, expiry date, batch number, and manufacturer).")
                 image(backBitmap)
             }
         }

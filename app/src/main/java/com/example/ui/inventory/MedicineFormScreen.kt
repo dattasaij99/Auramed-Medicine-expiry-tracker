@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.Medication
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -801,11 +802,39 @@ private fun ScannedReviewBanner(
                     fontWeight = FontWeight.SemiBold
                 )
             }
-            Text(
-                text = "Review every field carefully. Enter Dosage manually before saving.",
-                style = MaterialTheme.typography.bodySmall,
-                color = ChampagneMuted
-            )
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("form_ai_caution_banner"),
+                shape = RoundedCornerShape(12.dp),
+                color = AmberContainer,
+                border = BorderStroke(1.dp, AmberBorder)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WarningAmber,
+                        contentDescription = null,
+                        tint = AmberExpiring,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Caution: This result is AI-based and may make mistakes. Please re-verify medicine name, tablet count, usage, and expiry date against the physical packaging. Enter Dosage manually before saving.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = IvoryText.copy(alpha = 0.92f)
+                    )
+                }
+            }
+            if (scanned?.extractionNotes?.isNotBlank() == true) {
+                Text(
+                    text = "Scan note: ${scanned.extractionNotes}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ChampagneMuted
+                )
+            }
             if (scanned?.uncertainFields?.isNotEmpty() == true) {
                 Text(
                     text = "Needs manual check: ${scanned.uncertainFields.joinToString(", ")}",

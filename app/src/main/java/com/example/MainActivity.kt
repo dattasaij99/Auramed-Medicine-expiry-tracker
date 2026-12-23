@@ -281,11 +281,7 @@ private fun AuthenticatedAuramedContent(
                             }
                         )
                     },
-                    onBack = { route = AppRoute.Home },
-                    onSwitchToManual = {
-                        viewModel.clearScanDraft()
-                        route = AppRoute.Form(medicineId = null, fromScan = false)
-                    }
+                    onBack = { route = AppRoute.Home }
                 )
 
                 is AppRoute.Form -> {
